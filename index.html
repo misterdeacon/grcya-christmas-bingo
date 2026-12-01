@@ -121,11 +121,23 @@ input[type=text],input[type=email],input[type=password],textarea{width:100%;font
 #wallTitle{position:absolute;top:3vmin;left:4vmin;font-family:var(--display);font-size:3.6vmin;font-weight:800;opacity:.9;}
 #wallJoin{position:absolute;right:3vmin;bottom:3vmin;background:#fff;color:#221B33;border-radius:2vmin;padding:1.4vmin;text-align:center;font-weight:600;font-size:1.8vmin;}
 #wallJoin img{display:block;width:14vmin;height:14vmin;margin-bottom:.6vmin;}
+#wall{touch-action:manipulation;}
+#wall.ui{cursor:auto;}
+#wallUI{position:absolute;top:2vmin;right:2.5vmin;display:flex;flex-direction:column;align-items:flex-end;gap:10px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:5;}
+#wall.ui #wallUI{opacity:1;pointer-events:auto;}
+#wallGear{width:46px;height:46px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center;}
+#wallGear svg{width:24px;height:24px;}
+#wallPanel{background:rgba(24,16,36,.95);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:16px;width:300px;max-width:80vw;color:#fff;display:flex;flex-direction:column;gap:8px;font-size:15px;}
+#wallPanel[hidden]{display:none;}
+#wallPanel label{font-weight:600;}
+#wallPanel input[type=range]{width:100%;accent-color:#F0679A;}
+#wallPanel select{width:100%;font:inherit;color:#fff;background:#2A2238;border:1.5px solid #4A3D5E;border-radius:10px;padding:10px;}
+#wallPanel .btn{margin-top:6px;}
 #wallSignin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;cursor:auto;}
 #wallSignin[hidden]{display:none;}
 #wallSignin input{max-width:320px;}
 @media (prefers-reduced-motion: reduce){
-  #wall .layer{transition:none;}
+  #wall .layer,#wallUI{transition:none;}
   .sheet{animation:none;} #toast,.bar>i,.switch .track,.switch .track::after{transition:none;}
 }
 </style>
@@ -145,9 +157,19 @@ input[type=text],input[type=email],input[type=password],textarea{width:100%;font
 <div id="wall" hidden>
   <div class="layer" id="wallA"></div>
   <div class="layer" id="wallB"></div>
-  <div id="wallEmpty"><h2>Photos will appear here</h2><p>Scan the QR code to join the game</p></div>
+  <div id="wallEmpty"><h2 id="wallEmptyH">Photos will appear here</h2><p id="wallEmptyP">Scan the QR code to join the game</p></div>
   <div id="wallTitle"></div>
   <div id="wallJoin"><img id="wallQr" alt="QR code to join"><span>Scan to play</span></div>
+  <div id="wallUI">
+    <button id="wallGear" aria-label="Slideshow settings" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+    <div id="wallPanel" hidden>
+      <label for="wallSpeed">Seconds per photo: <b id="wallSpeedVal">7</b></label>
+      <input type="range" id="wallSpeed" min="3" max="30" step="1" value="7">
+      <label for="wallTopic">Show photos for</label>
+      <select id="wallTopic"><option value="">All topics</option></select>
+      <button class="btn ghost" id="wallFs">Full screen on/off</button>
+    </div>
+  </div>
   <div id="wallSignin" hidden>
     <h2>Host sign-in</h2>
     <p>Sign in once on this screen to show the photos.</p>
@@ -170,12 +192,10 @@ import { getFirestore, doc, collection, setDoc, getDoc, onSnapshot, query, where
    These values are not secrets; the Firestore rules protect your data.
    ============================================================ */
 const firebaseConfig = {
-    apiKey: "AIzaSyAtIjQBTmPTDYhlANb1Q5VvjtjNz-NJ8H0",
-    authDomain: "grcya-christmas-bingo.firebaseapp.com",
-    projectId: "grcya-christmas-bingo",
-    storageBucket: "grcya-christmas-bingo.firebasestorage.app",
-    messagingSenderId: "8529710128",
-    appId: "1:8529710128:web:183671ce5c856292eaf1f5"
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  appId: "YOUR_APP_ID"
 };
 
 const configured = !String(firebaseConfig.apiKey).startsWith("YOUR_");
@@ -339,7 +359,9 @@ async function handleFile(file){
     else if(linesAfter > linesBefore){ toast("Bingo! You completed a line."); burst(120); }
     else toast("Photo uploaded.");
   }catch(e){
-    toast(e && e.message === "timeout" ? "Upload is slow. Check your connection and try again." : "That photo couldn\u2019t be uploaded. Try again.", 4000);
+    console.error("Upload failed", e);
+    const code = e && (e.code || e.message) ? " (" + (e.code || e.message) + ")" : "";
+    toast(e && e.message === "timeout" ? "Upload is slow. Check your connection and try again." : "That photo couldn\u2019t be uploaded" + code + ".", 6000);
   }
   busy = false;
 }
@@ -358,7 +380,7 @@ function subscribeMine(){
     });
     mine = m;
     if(tab === "play") render();
-  }, () => toast("Couldn\u2019t load your photos. Check your connection."));
+  }, err => { console.error(err); toast("Couldn\u2019t load your photos (" + (err && err.code || "error") + ").", 6000); });
 }
 function ensureGallery(){
   if(!db || !user) return;
@@ -369,7 +391,7 @@ function ensureGallery(){
     galleryMore = snap.size >= galleryLimit;
     if(tab === "gallery") render();
     else if(tab === "admin"){ const h = $("#adminGallery"); if(h) h.innerHTML = galleryGridHTML(); }
-  }, () => toast("Couldn\u2019t load the gallery."));
+  }, err => { console.error(err); toast("Couldn\u2019t load the gallery (" + (err && err.code || "error") + ").", 6000); });
 }
 
 /* ---------- views ---------- */
@@ -450,7 +472,7 @@ function adminHTML(){
     h += '</div>';
   }
   h += '<div class="panel stack"><p class="hint">Publishing updates every guest\u2019s card live. Guests who already started a random card keep the tasks they drew. Change the setup before the party if you can.</p><button class="btn" data-act="publish">Publish setup</button></div>';
-  h += '<div class="panel qr"><h3>Guest link and QR code</h3><p class="hint">Print this QR code on table cards or a sign at the entrance.</p><img id="qrImg" alt="QR code for the guest link"><code id="qrUrl"></code><p class="hint" style="margin-top:14px">For the big screen, open this link in the screen\u2019s browser, then tap once for full screen. Sign in with your host account the first time:</p><code id="wallUrl"></code></div>';
+  h += '<div class="panel qr"><h3>Guest link and QR code</h3><p class="hint">Print this QR code on table cards or a sign at the entrance.</p><img id="qrImg" alt="QR code for the guest link"><code id="qrUrl"></code><p class="hint" style="margin-top:14px">For the big screen, open this link in the screen\u2019s browser, then double-click for full screen. Move the mouse to show the settings button, where you can change the speed or show only one topic. Sign in with your host account the first time:</p><code id="wallUrl"></code></div>';
   h += '<div class="panel"><h3>Moderation</h3><p class="hint" style="margin-bottom:12px">Tap a photo to view it or delete it.</p><div id="adminGallery">' + galleryGridHTML() + '</div></div>';
   setTimeout(drawQR, 0);
   return h;
@@ -656,7 +678,7 @@ window.addEventListener("hashchange", () => { if((location.hash === "#wall") !==
 
 /* ---------- big screen (#wall) ---------- */
 const wallMode = location.hash === "#wall";
-const wall = { list:[], queue:[], seen:new Set(), idx:0, last:0, token:0, front:"wallA", cache:new Map(), started:false, first:true, lock:null };
+const wall = { list:[], queue:[], seen:new Set(), idx:0, last:0, token:0, front:"wallA", cache:new Map(), started:false, first:true, lock:null, speed:7, topic:"", timer:null, uiTimer:null };
 async function wallFull(item){
   if(wall.cache.has(item.id)) return wall.cache.get(item.id);
   let src = safeSrc(item.thumb);
@@ -683,10 +705,46 @@ async function wallShow(item){
   wall.front = back; wall.last = Date.now();
   $("#wallEmpty").hidden = true;
 }
+const WALL_KEY = "photobingo-fb:wall";
+function wallLoad(){
+  try{
+    const o = JSON.parse(localStorage.getItem(WALL_KEY));
+    if(o){ const n = Number(o.speed); if(n >= 3 && n <= 30) wall.speed = Math.round(n); wall.topic = String(o.topic || "").slice(0, 80); }
+  }catch(e){}
+}
+function wallSave(){ try{ localStorage.setItem(WALL_KEY, JSON.stringify({ speed:wall.speed, topic:wall.topic })); }catch(e){} }
+function wallSchedule(){ clearTimeout(wall.timer); wall.timer = setTimeout(() => { wallNext(); wallSchedule(); }, wall.speed * 1000); }
+const wallPool = () => wall.topic ? wall.list.filter(x => x.task === wall.topic) : wall.list;
+function wallSetEmpty(){
+  wall.token++;
+  ["wallA", "wallB"].forEach(id => $("#" + id).classList.remove("on"));
+  $("#wallEmptyH").textContent = wall.topic ? "No photos for this topic yet" : "Photos will appear here";
+  $("#wallEmptyP").textContent = wall.topic ? wall.topic : "Scan the QR code to join the game";
+  $("#wallEmpty").hidden = false;
+}
 function wallNext(){
-  let item = wall.queue.shift();
-  if(!item && wall.list.length){ item = wall.list[wall.idx % wall.list.length]; wall.idx++; }
+  let item = null;
+  while(wall.queue.length && !item){ const q = wall.queue.shift(); if(!wall.topic || q.task === wall.topic) item = q; }
+  if(!item){ const pool = wallPool(); if(pool.length){ item = pool[wall.idx % pool.length]; wall.idx++; } }
   if(item) wallShow(item);
+  else if(wall.topic || !wall.list.length) wallSetEmpty();
+}
+function wallRefreshTopics(){
+  const sel = $("#wallTopic"); if(!sel) return;
+  const counts = new Map();
+  wall.list.forEach(x => { if(x.task) counts.set(x.task, (counts.get(x.task) || 0) + 1); });
+  if(wall.topic && !counts.has(wall.topic)) counts.set(wall.topic, 0);
+  const entries = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  const key = entries.map(e => e.join("|")).join("||") + "#" + wall.topic + "#" + wall.list.length;
+  if(sel.dataset.key === key) return;
+  sel.dataset.key = key;
+  sel.innerHTML = '<option value="">All topics (' + wall.list.length + ')</option>' + entries.map(e => '<option value="' + esc(e[0]) + '">' + esc(e[0]) + ' (' + e[1] + ')</option>').join("");
+  sel.value = wall.topic;
+}
+function toggleFs(){
+  const w = $("#wall");
+  if(document.fullscreenElement) document.exitFullscreen();
+  else if(w.requestFullscreen) w.requestFullscreen().catch(() => {});
 }
 async function keepAwake(){ try{ if(navigator.wakeLock) wall.lock = await navigator.wakeLock.request("screen"); }catch(e){} }
 document.addEventListener("visibilitychange", () => { if(wallMode && document.visibilityState === "visible") keepAwake(); });
@@ -704,23 +762,50 @@ function startWall(){
   updateHeader();
   $("#wallSignin").hidden = true; $("#wallEmpty").hidden = false; $("#wallJoin").hidden = false;
   try{ $("#wallQr").src = qrData(guestUrl()); }catch(e){ $("#wallJoin").hidden = true; }
-  w.addEventListener("click", () => {
-    if(document.fullscreenElement) document.exitFullscreen();
-    else if(w.requestFullscreen) w.requestFullscreen().catch(() => {});
+  wallLoad();
+  $("#wallSpeed").value = wall.speed; $("#wallSpeedVal").textContent = wall.speed;
+  wallRefreshTopics();
+  $("#wallSpeed").addEventListener("input", e => {
+    wall.speed = parseInt(e.target.value, 10) || 7;
+    $("#wallSpeedVal").textContent = wall.speed; wallSave(); wallSchedule();
+  });
+  $("#wallTopic").addEventListener("change", e => {
+    wall.topic = e.target.value; wall.idx = 0; wall.queue = [];
+    wallSave(); wallNext(); wallSchedule();
+  });
+  $("#wallFs").addEventListener("click", toggleFs);
+  const showUI = () => {
+    w.classList.add("ui"); clearTimeout(wall.uiTimer);
+    wall.uiTimer = setTimeout(() => { if($("#wallPanel").hidden) w.classList.remove("ui"); }, 4000);
+  };
+  ["pointermove", "pointerdown"].forEach(ev => w.addEventListener(ev, showUI));
+  $("#wallGear").addEventListener("click", () => {
+    const p = $("#wallPanel"); p.hidden = !p.hidden;
+    $("#wallGear").setAttribute("aria-expanded", String(!p.hidden));
+    if(!p.hidden) wallRefreshTopics();
+    showUI();
+  });
+  w.addEventListener("dblclick", e => { if(!e.target.closest("#wallUI")) toggleFs(); });
+  document.addEventListener("keydown", e => {
+    if(/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if(e.key === "f" || e.key === "F") toggleFs();
+    else if(e.key === "ArrowRight"){ wallNext(); wallSchedule(); }
+    showUI();
   });
   keepAwake();
-  onSnapshot(query(collection(db, "photos"), orderBy("createdAt", "desc"), limit(80)), snap => {
+  onSnapshot(query(collection(db, "photos"), orderBy("createdAt", "desc"), limit(200)), snap => {
     const items = snap.docs.map(d => Object.assign({ id:d.id }, d.data({ serverTimestamps:"estimate" })));
     const fresh = items.filter(x => !wall.seen.has(x.id));
     items.forEach(x => wall.seen.add(x.id));
     wall.list = items;
+    wallRefreshTopics();
     if(wall.first){ wall.first = false; wallNext(); }
     else if(fresh.length){
-      fresh.reverse().forEach(x => wall.queue.push(x));
-      if(Date.now() - wall.last > 3500) wallNext();
+      fresh.reverse().forEach(x => { if(!wall.topic || x.task === wall.topic) wall.queue.push(x); });
+      if(wall.queue.length && Date.now() - wall.last > 3500) wallNext();
     }
   }, () => {});
-  setInterval(wallNext, 7000);
+  wallSchedule();
 }
 
 /* ---------- init ---------- */
@@ -745,7 +830,7 @@ if(configured){
     }, () => {});
     onAuthStateChanged(auth, u => {
       if(!u){
-        signInAnonymously(auth).catch(() => { authError = "Couldn\u2019t connect guests to the gallery. Turn on Anonymous sign-in in the Firebase console."; render(); });
+        signInAnonymously(auth).catch(err => { authError = "Couldn\u2019t connect guests (" + (err && err.code || "error") + "). Turn on Anonymous sign-in in the Firebase console."; render(); });
         return;
       }
       user = u; authError = "";

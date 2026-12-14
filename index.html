@@ -202,17 +202,17 @@ const firebaseConfig = {
 
 
 const configured = !String(firebaseConfig.apiKey).startsWith("YOUR_");
-const PL_KEY = "photobingo-fb:players";
+const PL_KEY = "photobingo-fb-wrapped2026:players";
 const SRC_PREFIX = "data:image/jpeg;base64,";
 const ICON_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></svg>';
 const TILT = [-1.4, 1, -0.7, 1.3, -1, 1.5, -0.5, 0.8, -1.2, 0.6, -0.9, 1.2];
 const DEFAULT_TASKS = [
-  "Selfie with the Christmas tree", "Someone in a festive outfit", "A toast in mid-cheers",
-  "The gift exchange", "The food table", "Your whole table together",
-  "Someone laughing out loud", "A Santa hat on someone", "A big group shot",
-  "Two people in matching colours", "Photo with someone you just met", "The best decoration in the room"
+  "今年合照最多的人", "今年吃最多次的食物", "今年打卡最多的地点",
+  "今年最舍得花钱的东西", "今年最想删除的一张照片", "今年最意想不到的经历",
+  "今年最值得的一笔消费", "今年最有主角感的瞬间", "今年最值得保留的一张截图",
+  "今年最舍不得忘记的回忆", "今年最难忘的一次冒险", "今年最有代表性的一张照片"
 ];
-const DEFAULT_POOL = DEFAULT_TASKS.concat(["Someone singing along", "Christmas lights", "Kids having fun", "A wrapped present"]);
+const DEFAULT_POOL = DEFAULT_TASKS.concat(["全年最被低估的瞬间", "最常说“相信过程”的人", "最具“时代感”的瞬间", "最有可能在2027年回味的瞬间"]);
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -338,33 +338,33 @@ async function prepare(file){
 /* ---------- firebase actions ---------- */
 async function deleteBoth(id){
   const b = writeBatch(db);
-  b.delete(doc(db, "photos", id)); b.delete(doc(db, "full", id));
+  b.delete(doc(db, "photos_wrapped", id)); b.delete(doc(db, "full_wrapped", id));
   await b.commit();
 }
 async function handleFile(file){
   const p = cur(), slot = pending;
   if(!file || !p || slot === null || busy) return;
   if(!user){ toast("Still connecting. Try again in a moment."); return; }
-  busy = true; toast("Uploading\u2026", 60000);
+  busy = true; toast("Uploading…", 60000);
   try{
     const before = flagsFor(p), linesBefore = countLines(before);
     const { full, thumb } = await prepare(file);
-    const id = doc(collection(db, "photos")).id, task = boardTasks(p)[slot], old = mine[slot];
+    const id = doc(collection(db, "photos_wrapped")).id, task = boardTasks(p)[slot], old = mine[slot];
     const b = writeBatch(db);
-    b.set(doc(db, "photos", id), { uid:user.uid, pid:p.id, guest:p.name, slot, task, thumb, createdAt:serverTimestamp() });
-    b.set(doc(db, "full", id), { uid:user.uid, data:full });
+    b.set(doc(db, "photos_wrapped", id), { uid:user.uid, pid:p.id, guest:p.name, slot, task, thumb, createdAt:serverTimestamp() });
+    b.set(doc(db, "full_wrapped", id), { uid:user.uid, data:full });
     await withTimeout(b.commit(), 30000);
     if(old) deleteBoth(old.id).catch(() => {});
     const after = before.slice(); after[slot] = true;
     const linesAfter = countLines(after);
     closeSheet();
-    if(after.every(Boolean)){ toast("Card complete \u2014 every square is filled."); burst(260); }
+    if(after.every(Boolean)){ toast("Card complete — every square is filled."); burst(260); }
     else if(linesAfter > linesBefore){ toast("Bingo! You completed a line."); burst(120); }
     else toast("Photo uploaded.");
   }catch(e){
     console.error("Upload failed", e);
     const code = e && (e.code || e.message) ? " (" + (e.code || e.message) + ")" : "";
-    toast(e && e.message === "timeout" ? "Upload is slow. Check your connection and try again." : "That photo couldn\u2019t be uploaded" + code + ".", 6000);
+    toast(e && e.message === "timeout" ? "Upload is slow. Check your connection and try again." : "That photo couldn’t be uploaded" + code + ".", 6000);
   }
   busy = false;
 }
@@ -374,7 +374,7 @@ function subscribeMine(){
   mine = {};
   const p = cur();
   if(!db || !p || !user){ if(tab === "play") render(); return; }
-  unsubMine = onSnapshot(query(collection(db, "photos"), where("uid", "==", user.uid), where("pid", "==", p.id)), snap => {
+  unsubMine = onSnapshot(query(collection(db, "photos_wrapped"), where("uid", "==", user.uid), where("pid", "==", p.id)), snap => {
     const m = {};
     snap.docs.forEach(d => {
       const x = d.data({ serverTimestamps:"estimate" });
@@ -383,18 +383,18 @@ function subscribeMine(){
     });
     mine = m;
     if(tab === "play") render();
-  }, err => { console.error(err); toast("Couldn\u2019t load your photos (" + (err && err.code || "error") + ").", 6000); });
+  }, err => { console.error(err); toast("Couldn’t load your photos (" + (err && err.code || "error") + ").", 6000); });
 }
 function ensureGallery(){
   if(!db || !user) return;
   if(!config.galleryOpen && !isAdmin()) return;
   if(unsubGallery) unsubGallery();
-  unsubGallery = onSnapshot(query(collection(db, "photos"), orderBy("createdAt", "desc"), limit(galleryLimit)), snap => {
+  unsubGallery = onSnapshot(query(collection(db, "photos_wrapped"), orderBy("createdAt", "desc"), limit(galleryLimit)), snap => {
     gallery = snap.docs.map(d => Object.assign({ id:d.id }, d.data({ serverTimestamps:"estimate" })));
     galleryMore = snap.size >= galleryLimit;
     if(tab === "gallery") render();
     else if(tab === "admin"){ const h = $("#adminGallery"); if(h) h.innerHTML = galleryGridHTML(); }
-  }, err => { console.error(err); toast("Couldn\u2019t load the gallery (" + (err && err.code || "error") + ").", 6000); });
+  }, err => { console.error(err); toast("Couldn’t load the gallery (" + (err && err.code || "error") + ").", 6000); });
 }
 
 /* ---------- views ---------- */
@@ -411,10 +411,10 @@ function render(){
   v.innerHTML = tab === "play" ? playHTML() : tab === "gallery" ? galleryHTML() : adminHTML();
 }
 function notConfiguredHTML(){
-  return '<div class="panel stack"><h2>Almost there</h2><p class="hint">Firebase isn\u2019t connected yet. Open <strong>index.html</strong>, find the <strong>firebaseConfig</strong> block near the top of the script, and paste in the values from your Firebase web app.</p></div>';
+  return '<div class="panel stack"><h2>Almost there</h2><p class="hint">Firebase isn’t connected yet. Open <strong>index.html</strong>, find the <strong>firebaseConfig</strong> block near the top of the script, and paste in the values from your Firebase web app.</p></div>';
 }
 function welcomeHTML(){
-  return '<div class="panel stack"><h2>Who\u2019s playing?</h2><p class="hint">Take a photo for each square on your card. ' + (config.galleryOpen ? "Your photos are added to the shared gallery that everyone can see." : "The hosts may show photos on the big screen.") + '</p>'
+  return '<div class="panel stack"><h2>Who’s playing?</h2><p class="hint">Take a photo for each square on your card. ' + (config.galleryOpen ? "Your photos are added to the shared gallery that everyone can see." : "The hosts may show photos on the big screen.") + '</p>'
     + '<div><label class="field" for="newName">Your name</label><input type="text" id="newName" maxlength="24" autocomplete="off" placeholder="e.g. Aunt Mei"></div>'
     + '<button class="btn" data-act="start">Start playing</button></div>';
 }
@@ -467,15 +467,15 @@ function adminHTML(){
      + '<button class="switch" role="switch" data-act="galleryopen" aria-checked="' + c.galleryOpen + '"><span class="track"></span><span><strong>Let guests see the shared gallery</strong><span class="hint">Off by default. When off, guests only see their own card, and you can still show every photo on the big screen.</span></span></button></div>';
   if(c.random){
     h += '<div class="panel"><h3>Task pool</h3><p class="hint" style="margin:4px 0 12px">' + c.pool.length + ' tasks (14 to 24).</p>';
-    c.pool.forEach((t, i) => { h += '<div class="trow"><input type="text" data-kind="pool" data-i="' + i + '" maxlength="70" value="' + esc(t) + '" aria-label="Pool task ' + (i + 1) + '"><button class="x" data-act="rmpool" data-i="' + i + '" aria-label="Remove task"' + (c.pool.length <= 14 ? " disabled" : "") + '>\u00d7</button></div>'; });
+    c.pool.forEach((t, i) => { h += '<div class="trow"><input type="text" data-kind="pool" data-i="' + i + '" maxlength="70" value="' + esc(t) + '" aria-label="Pool task ' + (i + 1) + '"><button class="x" data-act="rmpool" data-i="' + i + '" aria-label="Remove task"' + (c.pool.length <= 14 ? " disabled" : "") + '>×</button></div>'; });
     h += '<div class="row"><button class="btn ghost" data-act="addpool"' + (c.pool.length >= 24 ? " disabled" : "") + '>Add a task</button></div></div>';
   } else {
     h += '<div class="panel"><h3>Tasks on the card</h3><p class="hint" style="margin:4px 0 12px">Everyone gets the same ' + c.size + ' squares.</p>';
     c.tasks.slice(0, c.size).forEach((t, i) => { h += '<div class="trow"><input type="text" data-kind="task" data-i="' + i + '" maxlength="70" value="' + esc(t) + '" aria-label="Task ' + (i + 1) + '"></div>'; });
     h += '</div>';
   }
-  h += '<div class="panel stack"><p class="hint">Publishing updates every guest\u2019s card live. Guests who already started a random card keep the tasks they drew. Change the setup before the party if you can.</p><button class="btn" data-act="publish">Publish setup</button></div>';
-  h += '<div class="panel qr"><h3>Guest link and QR code</h3><p class="hint">Print this QR code on table cards or a sign at the entrance.</p><img id="qrImg" alt="QR code for the guest link"><code id="qrUrl"></code><p class="hint" style="margin-top:14px">For the big screen, open this link in the screen\u2019s browser, then double-click for full screen. Move the mouse to show the settings button, where you can change the speed or show only one topic. Sign in with your host account the first time:</p><code id="wallUrl"></code></div>';
+  h += '<div class="panel stack"><p class="hint">Publishing updates every guest’s card live. Guests who already started a random card keep the tasks they drew. Change the setup before the party if you can.</p><button class="btn" data-act="publish">Publish setup</button></div>';
+  h += '<div class="panel qr"><h3>Guest link and QR code</h3><p class="hint">Print this QR code on table cards or a sign at the entrance.</p><img id="qrImg" alt="QR code for the guest link"><code id="qrUrl"></code><p class="hint" style="margin-top:14px">For the big screen, open this link in the screen’s browser, then double-click for full screen. Move the mouse to show the settings button, where you can change the speed or show only one topic. Sign in with your host account the first time:</p><code id="wallUrl"></code></div>';
   h += '<div class="panel"><h3>Moderation</h3><p class="hint" style="margin-bottom:12px">Tap a photo to view it or delete it.</p><div id="adminGallery">' + galleryGridHTML() + '</div></div>';
   setTimeout(drawQR, 0);
   return h;
@@ -499,7 +499,7 @@ function drawQR(){
 /* ---------- sheets ---------- */
 async function upgradeImage(id){
   try{
-    const s = await getDoc(doc(db, "full", id));
+    const s = await getDoc(doc(db, "full_wrapped", id));
     const img = document.querySelector("#sheet img.big");
     if(s.exists() && img && img.dataset.id === id){ const src = safeSrc(s.data().data); if(src) img.src = src; }
   }catch(e){}
@@ -548,8 +548,8 @@ function wrapLines(ctx, text, maxW, maxLines){
   if(line) lines.push(line);
   if(lines.length > maxLines){
     lines = lines.slice(0, maxLines); let last = lines[maxLines - 1];
-    while(last.length > 1 && ctx.measureText(last + "\u2026").width > maxW) last = last.slice(0, -1);
-    lines[maxLines - 1] = last + "\u2026";
+    while(last.length > 1 && ctx.measureText(last + "…").width > maxW) last = last.slice(0, -1);
+    lines[maxLines - 1] = last + "…";
   }
   return lines;
 }
@@ -563,8 +563,8 @@ async function makeCollage(p){
   ctx.fillStyle = "#FBF8FD"; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = "#221B33"; ctx.font = '800 56px "Bricolage Grotesque", "Trebuchet MS", sans-serif'; ctx.fillText("Christmas Photo Bingo", pad, 78);
   ctx.fillStyle = "#6B6480"; ctx.font = '500 26px "Figtree", system-ui, sans-serif';
-  const sub = (config.title.trim() ? config.title.trim() + " \u2014 " : "") + p.name + ", " + flags.filter(Boolean).length + " of " + size + " photos";
-  ctx.fillText(sub.length > 60 ? sub.slice(0, 57) + "\u2026" : sub, pad, 118);
+  const sub = (config.title.trim() ? config.title.trim() + " — " : "") + p.name + ", " + flags.filter(Boolean).length + " of " + size + " photos";
+  ctx.fillText(sub.length > 60 ? sub.slice(0, 57) + "…" : sub, pad, 118);
   const imgs = await Promise.all(tasks.map((_, i) => flags[i] && safeSrc(mine[i].thumb) ? loadImage(mine[i].thumb) : Promise.resolve(null)));
   tasks.forEach((t, i) => {
     const r = Math.floor(i / cols), c = i % cols, x = pad + c * (tw + gap), y = head + r * (tw + capH + gap);
@@ -604,10 +604,10 @@ function handleAct(el){
     case "more": galleryLimit += 24; ensureGallery(); break;
     case "cam": if(pending !== null) $("#fileCam").click(); break;
     case "lib": if(pending !== null) $("#fileLib").click(); break;
-    case "rmphoto": { const m = mine[pending]; if(m){ deleteBoth(m.id).then(() => toast("Photo removed.")).catch(() => toast("Couldn\u2019t remove that photo.")); } closeSheet(); break; }
+    case "rmphoto": { const m = mine[pending]; if(m){ deleteBoth(m.id).then(() => toast("Photo removed.")).catch(() => toast("Couldn’t remove that photo.")); } closeSheet(); break; }
     case "delphoto": {
       const id = el.dataset.id;
-      askConfirm("Delete this photo?", "It will be removed from the shared gallery for everyone.", "Delete", () => deleteBoth(id).then(() => toast("Photo deleted.")).catch(() => toast("Couldn\u2019t delete that photo.")));
+      askConfirm("Delete this photo?", "It will be removed from the shared gallery for everyone.", "Delete", () => deleteBoth(id).then(() => toast("Photo deleted.")).catch(() => toast("Couldn’t delete that photo.")));
       break;
     }
     case "confirm": { const cb = confirmCb; closeSheet(); if(cb) cb(); break; }
@@ -617,9 +617,9 @@ function handleAct(el){
     case "addplayer": { const n = $("#newName"); if(addPlayer(n ? n.value : "")){ closeSheet(); render(); } break; }
     case "collage": {
       const p = cur(); if(!p) break;
-      openSheet("<h2>Building your collage\u2026</h2>");
+      openSheet("<h2>Building your collage…</h2>");
       makeCollage(p).then(url => openSheet('<h2>Your card</h2><img class="big" src="' + url + '" alt="Collage of your bingo card"><p class="hint">Press and hold the image to save it to your phone.</p><button class="link close" data-act="close">Close</button>'))
-        .catch(() => openSheet('<h2>Couldn\u2019t build the collage</h2><p class="hint">Please try again.</p><button class="link close" data-act="close">Close</button>'));
+        .catch(() => openSheet('<h2>Couldn’t build the collage</h2><p class="hint">Please try again.</p><button class="link close" data-act="close">Close</button>'));
       break;
     }
     case "adminsignin": {
@@ -642,9 +642,9 @@ function handleAct(el){
     case "addpool": if(draft.pool.length < 24){ draft.pool.push(""); render(); const ins = document.querySelectorAll('[data-kind="pool"]'); if(ins.length) ins[ins.length - 1].focus(); } break;
     case "rmpool": if(draft.pool.length > 14){ draft.pool.splice(i, 1); render(); } break;
     case "publish":
-      setDoc(doc(db, "config", "main"), { title:draft.title, size:draft.size, random:draft.random, galleryOpen:draft.galleryOpen, tasks:draft.tasks, pool:draft.pool, updatedAt:serverTimestamp() })
+      setDoc(doc(db, "config", "wrapped2026"), { title:draft.title, size:draft.size, random:draft.random, galleryOpen:draft.galleryOpen, tasks:draft.tasks, pool:draft.pool, updatedAt:serverTimestamp() })
         .then(() => toast("Setup published to all guests."))
-        .catch(() => toast("Couldn\u2019t publish. Check that the rules list your admin account.", 4000));
+        .catch(() => toast("Couldn’t publish. Check that the rules list your admin account.", 4000));
       break;
   }
 }
@@ -686,7 +686,7 @@ async function wallFull(item){
   if(wall.cache.has(item.id)) return wall.cache.get(item.id);
   let src = safeSrc(item.thumb);
   try{
-    const s = await withTimeout(getDoc(doc(db, "full", item.id)), 8000);
+    const s = await withTimeout(getDoc(doc(db, "full_wrapped", item.id)), 8000);
     const f = s.exists() ? safeSrc(s.data().data) : "";
     if(f) src = f;
   }catch(e){}
@@ -708,7 +708,7 @@ async function wallShow(item){
   wall.front = back; wall.last = Date.now();
   $("#wallEmpty").hidden = true;
 }
-const WALL_KEY = "photobingo-fb:wall";
+const WALL_KEY = "photobingo-fb-wrapped2026:wall";
 function wallLoad(){
   try{
     const o = JSON.parse(localStorage.getItem(WALL_KEY));
@@ -796,7 +796,7 @@ function startWall(){
     showUI();
   });
   keepAwake();
-  onSnapshot(query(collection(db, "photos"), orderBy("createdAt", "desc"), limit(200)), snap => {
+  onSnapshot(query(collection(db, "photos_wrapped"), orderBy("createdAt", "desc"), limit(200)), snap => {
     const items = snap.docs.map(d => Object.assign({ id:d.id }, d.data({ serverTimestamps:"estimate" })));
     const fresh = items.filter(x => !wall.seen.has(x.id));
     items.forEach(x => wall.seen.add(x.id));
@@ -822,7 +822,7 @@ if(configured){
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
     db = getFirestore(app);
-    onSnapshot(doc(db, "config", "main"), snap => {
+    onSnapshot(doc(db, "config", "wrapped2026"), snap => {
       config = normalize(snap.exists() ? snap.data() : null);
       updateHeader();
       if(!config.galleryOpen && !isAdmin()){
@@ -833,7 +833,7 @@ if(configured){
     }, () => {});
     onAuthStateChanged(auth, u => {
       if(!u){
-        signInAnonymously(auth).catch(err => { authError = "Couldn\u2019t connect guests (" + (err && err.code || "error") + "). Turn on Anonymous sign-in in the Firebase console."; render(); });
+        signInAnonymously(auth).catch(err => { authError = "Couldn’t connect guests (" + (err && err.code || "error") + "). Turn on Anonymous sign-in in the Firebase console."; render(); });
         return;
       }
       user = u; authError = "";
@@ -843,7 +843,7 @@ if(configured){
       render();
     });
   }catch(e){
-    authError = "Firebase couldn\u2019t start. Check the firebaseConfig values."; render();
+    authError = "Firebase couldn’t start. Check the firebaseConfig values."; render();
   }
 }
 </script>
